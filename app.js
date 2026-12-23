@@ -681,8 +681,8 @@
     const sc = scrollY / PX;
     val.fill(0); col.fill(0); YBUF.fill(H);
     {
-      const F = Math.max(W, H) * .6, hz = H * .3 + (mAmt > .01 ? (mys / innerHeight - .5) * mAmt * H * .04 : 0);
-      const ch = 46, HS = 26, zf = 270, G = 5, amp = .5 - .04 * dark;
+      const F = Math.max(W, H) * .6, hz = H * .58 + (mAmt > .01 ? (mys / innerHeight - .5) * mAmt * H * .04 : 0);
+      const ch = 28, HS = 16, zf = 270, G = 5, amp = .5 - .04 * dark;
       const camY = t * .9 + sc * .14, camX = t * .2 + ptrX * 14;
       const z0 = ch * F / (H - hz) * .8;
       for (let k = Math.ceil((camY + z0) / G); ; k++) {
@@ -726,7 +726,7 @@
     }
     if (dark > .02) {
       /* stars stream toward the viewer as the page scrolls, and leave short trails when it moves fast */
-      const S3 = Math.max(W, H) * .62, vx = W / 2 - ptrX * W * .1, vy = H * .3;
+      const S3 = Math.max(W, H) * .62, vx = W / 2 - ptrX * W * .1, vy = H * .4;
       const camZ = (reduce ? 0 : t * .006) + sc * .0014, vz = reduce ? 0 : clamp((sc - lastSc) * .0014, -.07, .07);
       for (let k = 0; k < STAR3.length; k++) {
         const q = STAR3[k];
