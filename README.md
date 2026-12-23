@@ -9,7 +9,8 @@ This is my personal portfolio site. It is a plain static site with no build step
 | `content.js` | Every word, number and link shown on the site |
 | `resume.pdf` | The resume that the two resume links open |
 | `index.html` | The page shell and all of the styling |
-| `app.js` | The code that draws the page and the animated figures |
+| `app.js` | The code that draws the page, the 3D figures and the live previews |
+| `previews/` | Screenshots of the live dashboards that the previews scroll through |
 | `fonts/` | Geist Serif and Geist Pixel, both under the SIL Open Font License |
 
 ## Editing the content
@@ -18,9 +19,19 @@ This is my personal portfolio site. It is a plain static site with no build step
 2. Change the text between the quotation marks and leave the field names alone.
 3. Press the green commit button, and the live site refreshes about a minute later.
 
-To add a project, copy one block inside `entries`, paste it below the others and change its fields. The `kind` field takes either `research` or `build`, and the entry numbers on the page update on their own. The `link` field is optional, so delete it when a repository is private.
+To add a project, copy one block inside `entries`, paste it below the others and change its fields. The `kind` field takes `analytics`, `research` or `build`, and the entry numbers on the page update on their own. The `links` list is optional, so delete it when a repository is private.
 
 Each block picks its animated figure and its color by name. The available figure and color names are listed in the comment that opens `content.js`.
+
+## Updating a live preview
+
+Entries with a `preview` show their live site on a small 3D screen that scrolls down each page. Hovering over the screen turns it to face the reader and dissolves it into the real screenshot, and on phones this happens when the entry reaches the middle of the screen.
+
+1. Take a full-page screenshot of the live site in a browser window about 1280 pixels wide.
+2. Upload it to the `previews` folder, either over an old file with the same name or as a new file.
+3. List it under `frames` in `content.js` with a short label for the caption.
+
+The `ink` field points to a small grayscale copy that loads faster. It is optional, so remove it for a new screenshot and the site will work out the same thing from the screenshot itself.
 
 ## Replacing the resume
 
