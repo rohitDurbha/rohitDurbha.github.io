@@ -156,10 +156,37 @@
   const LOGP = [];
   for (let i = 0; i < 60; i++) { const x = .07 + .86 * rnd(), p = 1 / (1 + Math.exp(-(x - .52) * 11)); LOGP.push([x, rnd() < p ? 1 : 0, rnd()]); }
 
-  /* stars at three depths for the night sky */
-  const STARS = [];
-  for (let i = 0; i < 640; i++) { const l = rnd() < .5 ? 0 : (rnd() < .62 ? 1 : 2); STARS.push([rnd(), rnd(), l, rnd() * 9000]); }
-  const STAR_P = [.06, .2, .46], STAR_B = [.6, .82, 1];
+  /* stars placed in a deep box in front of the camera for the night sky */
+  const STAR3 = [];
+  for (let i = 0; i < 1400; i++) STAR3.push([rnd() * 2 - 1, rnd() * 2 - 1, rnd(), rnd() * 9000]);
+
+  /* the background world: a tiling height map of cloud banks, flown over as the page scrolls */
+  const MAPN = 512, MAPM = MAPN - 1;
+  let HMAP = null, SMAP = null;
+  function pnoise(x, y, p) {
+    const xi = Math.floor(x), yi = Math.floor(y);
+    let fx = x - xi, fy = y - yi;
+    fx = fx * fx * (3 - 2 * fx); fy = fy * fy * (3 - 2 * fy);
+    const x0 = ((xi % p) + p) % p, y0 = ((yi % p) + p) % p, x1 = (x0 + 1) % p, y1 = (y0 + 1) % p;
+    const a = hash(x0, y0 + 77), b = hash(x1, y0 + 77), c = hash(x0, y1 + 77), d = hash(x1, y1 + 77);
+    return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
+  }
+  function buildWorld() {
+    HMAP = new Float32Array(MAPN * MAPN); SMAP = new Float32Array(MAPN * MAPN);
+    for (let y = 0, i = 0; y < MAPN; y++) for (let x = 0; x < MAPN; x++, i++) {
+      const n = pnoise(x / 32, y / 32, 16) * .6 + pnoise(x / 12.8, y / 12.8, 40) * .3 + pnoise(x / 5.12, y / 5.12, 100) * .1;
+      HMAP[i] = Math.pow(sstep(.18, .86, n), 1.6);
+    }
+    /* light from the upper left */
+    const LX = -.6, LY = .25, LZ = .76, LN = Math.hypot(LX, LY, LZ);
+    for (let y = 0, i = 0; y < MAPN; y++) for (let x = 0; x < MAPN; x++, i++) {
+      const gx = HMAP[y * MAPN + ((x + 1) & MAPM)] - HMAP[y * MAPN + ((x - 1) & MAPM)];
+      const gy = HMAP[((y + 1) & MAPM) * MAPN + x] - HMAP[((y - 1) & MAPM) * MAPN + x];
+      const nx = -gx * 6, ny = -gy * 6, nl = Math.hypot(nx, ny, 1);
+      SMAP[i] = clamp((nx * LX + ny * LY + LZ) / (nl * LN), 0, 1);
+    }
+  }
+  let YBUF = null, ROWY = null;
 
   const FIGS = {
     signal: (t, a, du, dv) => (u, v) => {
@@ -625,7 +652,7 @@
   }
 
   /* adaptive quality: coarser voxels if the device falls behind */
-  let cost = 8, coarse = false;
+  let cost = 8, coarse = false, lastSc = scrollY / 4;
   const t0 = performance.now();
   let last = t0;
   function frame(now) {
@@ -648,26 +675,84 @@
     const flick = Math.floor(t * 14);
     const ptrX = mAmt > .01 ? (mxs / innerWidth - .5) * mAmt : 0;
 
-    /* base field: two cloud layers at different depths in light, stars at three depths in dark */
-    const amp = .2 - .1 * dark, drift = t * .018, sc = scrollY / PX;
-    const sy1 = sc * .2, sy2 = sc * .5, px1 = ptrX * 6, px2 = ptrX * 16;
-    for (let y = 0, i = 0; y < H; y++) {
-      const y1 = (y + sy1) * .011, y2 = (y + sy2) * .031 + 9;
-      for (let x = 0; x < W; x++, i++) {
-        const n = vnoise((x + px1) * .011 + drift, y1) * .65 + vnoise((x + px2) * .031 - drift, y2) * .35;
-        val[i] = amp * sstep(.42, .9, n); col[i] = 0;
+    /* base field: a 3D landscape of ridge lines under an open sky, flown over as the page scrolls */
+    if (!HMAP) buildWorld();
+    if (!YBUF || YBUF.length !== W) { YBUF = new Int32Array(W); ROWY = new Float32Array(W); }
+    const sc = scrollY / PX;
+    val.fill(0); col.fill(0); YBUF.fill(H);
+    {
+      const F = Math.max(W, H) * .6, hz = H * .3 + (mAmt > .01 ? (mys / innerHeight - .5) * mAmt * H * .04 : 0);
+      const ch = 46, HS = 26, zf = 270, G = 5, amp = .5 - .04 * dark;
+      const camY = t * .9 + sc * .14, camX = t * .2 + ptrX * 14;
+      const z0 = ch * F / (H - hz) * .8;
+      for (let k = Math.ceil((camY + z0) / G); ; k++) {
+        const z = k * G - camY;
+        if (z > zf) break;
+        const fog = 1 - sstep(zf * .22, zf, z), wy = k * G;
+        const yi = Math.floor(wy), ay = wy - yi, r0 = (yi & MAPM) * MAPN, r1 = ((yi + 1) & MAPM) * MAPN;
+        let py = 0;
+        for (let x = 0; x < W; x++) {
+          const wx = camX + (x - W / 2) / F * z, xi = Math.floor(wx), ax = wx - xi;
+          const c0 = xi & MAPM, c1 = (xi + 1) & MAPM;
+          const hh = (HMAP[r0 + c0] * (1 - ax) + HMAP[r0 + c1] * ax) * (1 - ay) + (HMAP[r1 + c0] * (1 - ax) + HMAP[r1 + c1] * ax) * ay;
+          const sh = (SMAP[r0 + c0] * (1 - ax) + SMAP[r0 + c1] * ax) * (1 - ay) + (SMAP[r1 + c0] * (1 - ax) + SMAP[r1 + c1] * ax) * ay;
+          const sy = (ch - hh * HS) * F / z + hz;
+          ROWY[x] = sy;
+          if (x > 0) {
+            /* join this column to the last one so each ridge reads as an unbroken line */
+            const v = amp * fog * (.45 + .75 * sh);
+            let ya = Math.floor(Math.min(py, sy)), yb = Math.floor(Math.max(py, sy));
+            if (yb >= YBUF[x]) yb = YBUF[x] - 1;
+            if (ya < 0) ya = 0;
+            for (let y = ya, i = ya * W + x; y <= yb; y++, i += W) if (v > val[i]) val[i] = v;
+          }
+          py = sy;
+        }
+        /* nearer ridges hide the parts of farther ones that sit behind them */
+        for (let x = 0; x < W; x++) { const y = Math.floor(ROWY[x]); if (y < YBUF[x]) YBUF[x] = y < 0 ? 0 : y; }
+      }
+      if (dark < .98) {
+        /* distant clouds drift in the daytime sky above the hills */
+        const ca = .16 * (1 - dark), drift = t * .012, cs = sc * .05;
+        for (let x = 0; x < W; x++) {
+          const top = Math.min(YBUF[x], H);
+          for (let y = 0, i = x; y < top; y++, i += W) {
+            const n = vnoise(x * .014 + drift + ptrX * .2, (y + cs) * .03) * .7 + vnoise(x * .04 - drift, y * .08 + 9) * .3;
+            const v = ca * sstep(.5, .85, n) * (1 - sstep(0, 1, (y - hz * .2) / (top - hz * .2 + 1)) * .5);
+            if (v > val[i]) val[i] = v;
+          }
+        }
       }
     }
     if (dark > .02) {
-      const nStars = Math.min(STARS.length, Math.round(W * H * .0046));
-      for (let k = 0; k < nStars; k++) {
-        const q = STARS[k], l = q[2], p = STAR_P[l];
-        const x = Math.floor((((q[0] * W - ptrX * p * 30) % W) + W) % W);
-        const y = Math.floor((((q[1] * H - sc * p) % H) + H) % H);
-        const b = (.45 + .55 * (.5 + .5 * Math.sin(t * 1.4 + q[3]))) * STAR_B[l] * dark;
+      /* stars stream toward the viewer as the page scrolls, and leave short trails when it moves fast */
+      const S3 = Math.max(W, H) * .62, vx = W / 2 - ptrX * W * .1, vy = H * .3;
+      const camZ = (reduce ? 0 : t * .006) + sc * .0014, vz = reduce ? 0 : clamp((sc - lastSc) * .0014, -.07, .07);
+      for (let k = 0; k < STAR3.length; k++) {
+        const q = STAR3[k];
+        let z = q[2] - camZ; z -= Math.floor(z);
+        const zz = .05 + z * .95;
+        const x = Math.round(vx + q[0] * S3 / (zz * 2.2)), y = Math.round(vy + q[1] * S3 / (zz * 2.2));
+        if (x < 0 || x >= W || y < 0 || y >= YBUF[x]) continue;
+        const b = (.45 + .55 * (.5 + .5 * Math.sin(t * 1.4 + q[3]))) * clamp(1.25 - zz, .3, 1) * dark;
         const i = y * W + x;
         if (b > val[i]) { val[i] = b; col[i] = 1; }
-        if (l === 2 && b > .7) {
+        const zp = z + vz;
+        if (Math.abs(vz) > .0004 && zp > 0 && zp < 1) {
+          const zq = .05 + zp * .95;
+          const px = vx + q[0] * S3 / (zq * 2.2), py = vy + q[1] * S3 / (zq * 2.2);
+          let dx = px - x, dy = py - y;
+          const len = Math.hypot(dx, dy), n = Math.min(40, Math.ceil(len));
+          if (n > 1) {
+            dx /= len; dy /= len;
+            for (let j = 1; j < n; j++) {
+              const sx = Math.round(x + dx * j), sy = Math.round(y + dy * j);
+              if (sx < 0 || sx >= W || sy < 0 || sy >= YBUF[sx]) break;
+              const g = b * (1 - j / n) * .85, ii = sy * W + sx;
+              if (g > val[ii]) { val[ii] = g; col[ii] = 1; }
+            }
+          }
+        } else if (zz < .32 && b > .6) {
           const g = b * .42;
           if (x > 0 && g > val[i - 1]) { val[i - 1] = g; col[i - 1] = 1; }
           if (x < W - 1 && g > val[i + 1]) { val[i + 1] = g; col[i + 1] = 1; }
@@ -676,6 +761,7 @@
         }
       }
     }
+    lastSc = sc;
 
     /* keep the field quiet behind running text */
     for (const el of copies) {
