@@ -4,16 +4,36 @@
   const cv = document.getElementById('field');
   const ctx = cv.getContext('2d');
   const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const canHover = matchMedia('(hover: hover) and (pointer: fine)').matches;
   const TAU = Math.PI * 2;
 
   /* ---------- build the page from content.js ---------- */
   const S = window.SITE;
   const esc = s => String(s == null ? '' : s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
-  const cells = (fill, of) => '<div class="cells" style="grid-template-columns:repeat(' + of + ',1fr)">' +
+  const cells = (fill, of) => '<div class="cells" style="grid-template-columns:repeat(' + of + ',1fr);max-width:' + (of * 1.16).toFixed(2) + 'rem">' +
     Array.from({ length: of }, (_, i) => '<i' + (i < fill ? ' class="on"' : '') + '></i>').join('') + '</div>';
   const stat = s => '<div class="stat"><dd>' + esc(s.value) + '</dd><dt>' + esc(s.label) + '</dt>' + (s.fill != null ? cells(s.fill, s.of || 20) : '') + '</div>';
   const slot = (fig, accent, cls) => '<div class="slot' + (cls ? ' ' + cls : '') + '" data-fig="' + esc(fig) + '" data-accent="' + esc(accent) + '" aria-hidden="true"></div>';
   const ext = 'target="_blank" rel="noopener"';
+  const shortUrl = u => String(u).replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+  const KIND = { analytics: ['Analytics', ' dia'], research: ['Research', ' tri'], build: ['Build', ''] };
+
+  /* every entry with a live preview gets one of these records */
+  const PV = [];
+  const pvSlot = (e) => {
+    const p = e.preview, idx = PV.length;
+    PV.push({
+      url: p.url, title: e.title,
+      frames: p.frames.map(f => ({ label: f.label, image: f.image, ink: f.ink, tex: null, tw: 0, th: 0, ratio: 1 })),
+      fi: 0, pt: 0, sc: 0, mix: 0, rev: 0, L: -1, hoverM: false, focus: false, touch: false, hover: false, loaded: false, crispOn: false
+    });
+    return '<div class="slot pvslot" data-fig="preview" data-pv="' + idx + '" data-accent="' + esc(e.accent) + '">' +
+      '<a class="pv" href="' + esc(p.url) + '" ' + ext + ' aria-label="Open the live ' + esc(e.title) + ' site"><span class="pv-crisp">' +
+      p.frames.map((f, k) => '<img alt="" decoding="async" data-src="' + esc(f.image) + '"' + (k === 0 ? ' class="on"' : '') + '>').join('') +
+      '</span></a><p class="pv-cap" aria-hidden="true"><span class="pv-dots">' +
+      p.frames.map((f, k) => '<i' + (k === 0 ? ' class="on"' : '') + '></i>').join('') +
+      '</span><span class="pv-url">' + esc(shortUrl(p.url)) + '</span><span class="pv-tab">' + esc(p.frames[0].label) + '</span></p></div>';
+  };
 
   (function render() {
     const h = [];
@@ -24,14 +44,15 @@
       '</div></div>' + slot(S.hero.figure, S.hero.accent) + '</section>');
 
     S.entries.forEach((e, i) => {
-      const research = e.kind === 'research';
+      const k = KIND[e.kind] || KIND.build;
+      const links = e.links || (e.link ? [e.link] : []);
       h.push('<section class="entry' + (i % 2 === 0 ? ' flip' : '') + '" id="' + esc(e.id) + '" style="--accent:var(--' + esc(e.accent) + ')"><div class="copy">' +
-        '<p class="tagline"><span class="glyph' + (research ? ' tri' : '') + '"></span>' + (research ? 'Research' : 'Build') + ' entry ' + String(i + 1).padStart(3, '0') + '</p>' +
+        '<p class="tagline"><span class="glyph' + k[1] + '"></span>' + k[0] + ' entry ' + String(i + 1).padStart(3, '0') + '</p>' +
         '<h2 data-morph>' + esc(e.title) + '</h2><p>' + esc(e.body) + '</p>' +
         (e.stats && e.stats.length ? '<dl class="stats">' + e.stats.map(stat).join('') + '</dl>' : '') +
         (e.stack ? '<p class="stack">' + esc(e.stack) + '</p>' : '') +
-        (e.link ? '<a href="' + esc(e.link.url) + '" ' + ext + '>' + esc(e.link.label) + '</a>' : '') +
-        '</div>' + slot(e.figure, e.accent) + '</section>');
+        (links.length ? '<p class="links">' + links.map(l => '<a href="' + esc(l.url) + '" ' + ext + '>' + esc(l.label) + '</a>').join('') + '</p>' : '') +
+        '</div>' + (e.preview && e.preview.frames && e.preview.frames.length ? pvSlot(e) : slot(e.figure, e.accent)) + '</section>');
     });
 
     if (S.more && S.more.items.length) {
@@ -74,10 +95,11 @@
     document.getElementById('top').innerHTML = h.join('');
     document.getElementById('me-name').textContent = S.name;
     document.getElementById('foot').textContent = S.name + ', ' + new Date().getFullYear();
-    const firstR = S.entries.find(e => e.kind === 'research'), firstB = S.entries.find(e => e.kind === 'build');
     const nav = [];
-    if (firstR) nav.push(['Research', firstR.id]);
-    if (firstB) nav.push(['Builds', firstB.id]);
+    [['analytics', 'Analytics'], ['research', 'Research'], ['build', 'Builds']].forEach(([kind, label]) => {
+      const first = S.entries.find(e => e.kind === kind);
+      if (first) nav.push([label, first.id]);
+    });
     nav.push(['Experience', w.id], [o.title, o.id], ['Contact', c.id]);
     document.getElementById('nav').innerHTML = nav.map(n => '<a href="#' + esc(n[1]) + '">' + esc(n[0]) + '</a>').join('');
   })();
@@ -112,6 +134,7 @@
     return a + (b - a) * fx + (c - a) * fy + (a - b - c + d) * fx * fy;
   }
   const sstep = (a, b, x) => { x = Math.min(1, Math.max(0, (x - a) / (b - a))); return x * x * (3 - 2 * x); };
+  const clamp = (x, a, b) => x < a ? a : (x > b ? b : x);
   let seed = 7;
   const rnd = () => { seed = (Math.imul(seed, 1664525) + 1013904223) | 0; return (seed >>> 0) / 4294967296; };
   const gauss = () => Math.sqrt(-2 * Math.log(rnd() + 1e-9)) * Math.cos(TAU * rnd());
@@ -120,13 +143,23 @@
   const CL = [[.2, .68], [.38, .3], [.58, .62], [.8, .26], [.84, .74]];
   const PTS = [];
   CL.forEach((c, k) => { for (let i = 0; i < 11; i++) PTS.push([c[0] + gauss() * .055, c[1] + gauss() * .07, rnd() * TAU, k]); });
-  const QP = PTS[2], RP = PTS[36];
   const HOT = [[.1, .38, .075], [.43, .64, .09], [.6, .16, .08], [.83, .52, .085]];
   const ROUTE = [[.06, .9], [.2, .74], [.25, .5], [.42, .36], [.6, .42], [.73, .27], [.94, .1]];
 
   const SEGC = [[.26, .3, .5, .5], [.72, .28, .56, .44], [.3, .74, .44, .56], [.74, .72, .5, .58]];
   const SEGP = [];
   SEGC.forEach(c => { for (let i = 0; i < 13; i++) SEGP.push([c[0] + gauss() * .07, c[1] + gauss() * .075]); });
+
+  /* team seasons around a fitted line, and facilities that did or did not release */
+  const REG = [];
+  for (let i = 0; i < 46; i++) { const x = .1 + .82 * rnd(); REG.push([x, .12 + .66 * (x - .1) / .82 + gauss() * .07]); }
+  const LOGP = [];
+  for (let i = 0; i < 60; i++) { const x = .07 + .86 * rnd(), p = 1 / (1 + Math.exp(-(x - .52) * 11)); LOGP.push([x, rnd() < p ? 1 : 0, rnd()]); }
+
+  /* stars at three depths for the night sky */
+  const STARS = [];
+  for (let i = 0; i < 640; i++) { const l = rnd() < .5 ? 0 : (rnd() < .62 ? 1 : 2); STARS.push([rnd(), rnd(), l, rnd() * 9000]); }
+  const STAR_P = [.06, .2, .46], STAR_B = [.6, .82, 1];
 
   const FIGS = {
     signal: (t, a, du, dv) => (u, v) => {
@@ -206,7 +239,7 @@
         if (ox < .12 || ox > .88 || oy < .12 || oy > .88) return band;
         const k = cy * 4 + cx;
         if (k === 6 || k === 13) return (ox < .2 || ox > .8 || oy < .2 || oy > .8) ? .9 : band * .6;
-        return Math.min(1, .8 + band);
+        return Math.min(1, .92 + band);
       };
     },
     route: (t, a) => {
@@ -235,6 +268,38 @@
         const tx = Math.abs(x - end[0]), ty = v - end[1];
         if (ty > -.035 && ty < .03 && tx < (ty + .035) * .55) return 1;
         return Math.min(.8, val);
+      };
+    },
+    regression: (t, a, du, dv) => {
+      const prog = sstep(0, .7, (t * .1) % 1.4), bw = .08 * (.9 + .1 * Math.sin(t * .8));
+      const lw = Math.max(.015, dv * 1.8), aw = Math.max(.01, du * 1.6);
+      return (u, v) => {
+        const yv = .96 - v;
+        if (yv < 0) return yv > -.012 ? 1 : 0;
+        if (u < .05) return u > .05 - aw ? 1 : 0;
+        for (let i = 0; i < REG.length; i++) if (Math.abs((u - REG[i][0]) * a) < .012 && Math.abs(yv - REG[i][1]) < .012) return .95;
+        const d = Math.abs(yv - (.12 + .66 * (u - .1) / .82));
+        if (u > .08 && u < .08 + .86 * prog && d < lw) return 1;
+        return d < bw * (1 + 1.6 * (u - .52) * (u - .52)) ? .3 : 0;
+      };
+    },
+    logistic: (t, a, du, dv) => {
+      const p = u => 1 / (1 + Math.exp(-(u - .52) * 11));
+      const sw = .12 + .76 * (.5 - .5 * Math.cos(t * .32)), swy = .1 + .72 * p(sw);
+      const pulse = .024 + .008 * Math.sin(t * 2.4), lw = Math.max(.014, dv * 1.8);
+      return (u, v) => {
+        const yv = .96 - v;
+        if (yv < 0) return yv > -.012 ? 1 : 0;
+        for (let i = 0; i < LOGP.length; i++) {
+          const q = LOGP[i], qy = q[1] ? .875 + .05 * q[2] : .035 + .03 * q[2];
+          if (Math.abs((u - q[0]) * a) < .013 && Math.abs(yv - qy) < .013) return q[1] ? .95 : .5;
+        }
+        const c = .1 + .72 * p(u);
+        if (Math.abs(yv - c) < lw) return 1;
+        if (Math.abs(u - sw) < Math.max(du, .004) && yv < .84 && ((v * 22) % 1) > .5) return 1;
+        const sx = (u - sw) * a, sy = yv - swy;
+        if (Math.abs(Math.sqrt(sx * sx + sy * sy) - pulse) < .005) return 1;
+        return yv < c && yv > .08 ? .16 : 0;
       };
     },
     ab: (t) => {
@@ -342,6 +407,8 @@
       };
     }
   };
+  /* how far each figure rises out of its page, in slot heights */
+  const DEPTH = { signal: .24, trails: .05, scatter: .16, route: .16, segments: .12, regression: .16, logistic: .16 };
 
   /* ---------- theme colors ---------- */
   const NAMES = ['dot', 'star', 'lilac', 'mint', 'peach', 'sky', 'butter', 'rose'];
@@ -378,6 +445,20 @@
 
   /* ---------- canvas state ---------- */
   let W, H, PX, img, buf, val, col, dirty = true;
+  let MASKS = [], maskPX = 0;
+  function makeMasks() {
+    /* ordered dither masks, used to dissolve a live screenshot in and out */
+    if (maskPX === PX) return;
+    maskPX = PX; MASKS = [];
+    const c = document.createElement('canvas'); c.width = c.height = 8 * PX;
+    const g = c.getContext('2d');
+    for (let L = 0; L <= 64; L++) {
+      g.clearRect(0, 0, c.width, c.height); g.fillStyle = '#000';
+      for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) if (BM[y][x] < L) g.fillRect(x * PX, y * PX, PX, PX);
+      MASKS.push(c.toDataURL());
+    }
+    PV.forEach(P => { P.L = -1; });
+  }
   function resize() {
     /* size the canvas from the real viewport so drawing lines up with the page on phones */
     const vw = document.documentElement.clientWidth || innerWidth, vhh = innerHeight;
@@ -389,14 +470,19 @@
     img = ctx.createImageData(W, H);
     buf = new Uint32Array(img.data.buffer);
     val = new Float32Array(W * H); col = new Uint8Array(W * H);
+    makeMasks();
     dirty = true;
   }
   addEventListener('resize', resize);
   if (window.visualViewport) visualViewport.addEventListener('resize', resize);
 
-  const slots = [...document.querySelectorAll('.slot')].map((el, i) => ({ el, fig: el.dataset.fig, ci: Math.max(0, NAMES.indexOf(el.dataset.accent)), hero: i === 0, sw: 1, next: null }));
+  const slots = [...document.querySelectorAll('.slot')].map((el, i) => ({
+    el, fig: el.dataset.fig, ci: Math.max(0, NAMES.indexOf(el.dataset.accent)), hero: i === 0, sw: 1, next: null,
+    yaw: 0, pitch: .5, k: i * 1.7, G: null,
+    pv: el.dataset.pv != null ? PV[+el.dataset.pv] : null
+  }));
   const morphs = [...document.querySelectorAll('[data-morph]')].map(el => ({ el, v: 25, pointer: el.dataset.morph === 'pointer' }));
-  const copies = [...document.querySelectorAll('.copy, .rows, .work-head, .threads, .work-foot')];
+  const copies = [...document.querySelectorAll('.copy, .rows, .work-head, .threads, .work-foot, .pv-cap')];
   const readout = document.getElementById('readout');
   const navLinks = [...document.querySelectorAll('header nav a')];
 
@@ -409,11 +495,145 @@
   document.addEventListener('mouseleave', () => { mAmtT = 0; });
   addEventListener('scroll', () => { dirty = true; }, { passive: true });
 
+  /* ---------- live previews ---------- */
+  const AS = 1.5, WINH = 1 / AS;   /* the preview window is a 3:2 browser view onto the page */
+  const TEXW = 240;
+  function loadInk(P, fr) {
+    const im = new Image();
+    im.decoding = 'async';
+    im.onload = () => {
+      const tw = TEXW, th = Math.max(1, Math.round(im.naturalHeight * tw / im.naturalWidth));
+      const c = document.createElement('canvas'); c.width = tw; c.height = th;
+      const g = c.getContext('2d', { willReadFrequently: true });
+      g.drawImage(im, 0, 0, tw, th);
+      const d = g.getImageData(0, 0, tw, th).data, ink = new Float32Array(tw * th);
+      if (fr.ink) {
+        for (let i = 0; i < ink.length; i++) ink[i] = d[i * 4] / 255;
+      } else {
+        /* no ink file: read the screenshot itself, dark marks on light pages and light marks on dark ones */
+        let sum = 0;
+        for (let i = 0; i < ink.length; i++) sum += (.2126 * d[i * 4] + .7152 * d[i * 4 + 1] + .0722 * d[i * 4 + 2]) / 255;
+        const light = sum / ink.length > .5;
+        for (let i = 0; i < ink.length; i++) {
+          const r = d[i * 4] / 255, gg = d[i * 4 + 1] / 255, b = d[i * 4 + 2] / 255;
+          const L = .2126 * r + .7152 * gg + .0722 * b, C = Math.max(r, gg, b) - Math.min(r, gg, b);
+          ink[i] = Math.pow(clamp(((light ? 1 - L - .05 : L - .06) * 1.3) + C * .5, 0, 1), .85);
+        }
+      }
+      fr.tex = ink; fr.tw = tw; fr.th = th; fr.ratio = th / tw;
+      dirty = true;
+    };
+    im.src = fr.ink || fr.image;
+  }
+  function loadPreview(P, crisp) {
+    if (!P.loaded) { P.loaded = true; P.frames.forEach(fr => loadInk(P, fr)); }
+    if (crisp && !P.crispOn) { P.crispOn = true; P.imgs.forEach(im => { if (!im.src) im.src = im.dataset.src; }); }
+  }
+  slots.forEach(s => {
+    const P = s.pv;
+    if (!P) return;
+    P.slot = s;
+    P.link = s.el.querySelector('.pv');
+    P.crisp = s.el.querySelector('.pv-crisp');
+    P.imgs = [...P.crisp.querySelectorAll('img')];
+    P.tab = s.el.querySelector('.pv-tab');
+    P.dots = [...s.el.querySelectorAll('.pv-dots i')];
+    P.box = '';
+    s.el.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') { P.hoverM = true; loadPreview(P, true); dirty = true; } });
+    s.el.addEventListener('pointerleave', e => { if (e.pointerType === 'mouse') { P.hoverM = false; dirty = true; } });
+    P.link.addEventListener('focus', () => { P.focus = true; loadPreview(P, true); dirty = true; });
+    P.link.addEventListener('blur', () => { P.focus = false; dirty = true; });
+  });
+  if ('IntersectionObserver' in window) {
+    const near = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { const P = slots.find(s => s.el === e.target).pv; loadPreview(P, false); near.unobserve(e.target); } }), { rootMargin: '900px 0px' });
+    const close = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting) { const P = slots.find(s => s.el === e.target).pv; loadPreview(P, true); close.unobserve(e.target); } }), { rootMargin: '200px 0px' });
+    slots.forEach(s => { if (s.pv) { near.observe(s.el); close.observe(s.el); } });
+  } else PV.forEach(P => loadPreview(P, true));
+  function showFrame(P, k) {
+    P.tab.textContent = P.frames[k].label;
+    P.dots.forEach((d, i) => d.classList.toggle('on', i === k));
+  }
+  function inkAt(fr, u, v, sc) {
+    const tex = fr.tex;
+    if (!tex) return 0;
+    const tw = fr.tw, tx = (u * tw) | 0, ty = ((sc + v * WINH) * tw) | 0;
+    if (tx < 0 || tx >= tw || ty < 0 || ty >= fr.th) return 0;
+    return tex[ty * tw + tx];
+  }
+
+  /* ---------- 3D: figures rise out of the page and every slot is seen through a moving camera ---------- */
+  const D3 = 2.8, LL = Math.hypot(-.35, .3, .89), LIT = [-.35 / LL, .3 / LL, .89 / LL];
+  /* the relief currently being drawn, kept in plain variables for speed */
+  let gH, gT, gX = 0, gY = 0, gHX = 0, gHY = 0, gHM = 0, gCW = 0, gCH = 0, lT = 0, lXP = 0, lXN = 0, lYP = 0, lYN = 0;
+  function castRelief(ox, oy, oz, dx, dy, dz) {
+    let t0 = -1e9, t1 = 1e9, ax = 2, ex = 2, ta, tb, q;
+    if (dx > 1e-9 || dx < -1e-9) {
+      ta = (-gHX - ox) / dx; tb = (gHX - ox) / dx; if (ta > tb) { q = ta; ta = tb; tb = q; }
+      if (ta > t0) { t0 = ta; ax = 0; } if (tb < t1) { t1 = tb; ex = 0; }
+    } else if (ox < -gHX || ox > gHX) return 0;
+    if (dy > 1e-9 || dy < -1e-9) {
+      ta = (-gHY - oy) / dy; tb = (gHY - oy) / dy; if (ta > tb) { q = ta; ta = tb; tb = q; }
+      if (ta > t0) { t0 = ta; ax = 1; } if (tb < t1) { t1 = tb; ex = 1; }
+    } else if (oy < -gHY || oy > gHY) return 0;
+    if (dz > 1e-9 || dz < -1e-9) {
+      ta = -oz / dz; tb = (gHM - oz) / dz; if (ta > tb) { q = ta; ta = tb; tb = q; }
+      if (ta > t0) { t0 = ta; ax = 2; } if (tb < t1) { t1 = tb; ex = 2; }
+    } else if (oz < 0 || oz > gHM) return 0;
+    if (t0 >= t1 || t1 < 0) return 0;
+    const px = ox + dx * t0, py = oy + dy * t0;
+    let i = Math.floor((px + gHX) / gCW), j = Math.floor((py + gHY) / gCH);
+    if (i < 0) i = 0; else if (i >= gX) i = gX - 1;
+    if (j < 0) j = 0; else if (j >= gY) j = gY - 1;
+    const sx = dx > 0 ? 1 : -1, sy = dy > 0 ? 1 : -1, adx = dx * sx, ady = dy * sy;
+    const tdx = adx > 1e-9 ? gCW / adx : 1e9, tdy = ady > 1e-9 ? gCH / ady : 1e9;
+    let tmx = adx > 1e-9 ? t0 + (sx > 0 ? (i + 1) * gCW - gHX - px : px - (i * gCW - gHX)) / adx : 1e9;
+    let tmy = ady > 1e-9 ? t0 + (sy > 0 ? (j + 1) * gCH - gHY - py : py - (j * gCH - gHY)) / ady : 1e9;
+    let t = t0, face = ax;
+    for (let n = 0; n < 600; n++) {
+      const k = j * gX + i, hc = gH[k];
+      const tn = tmx < tmy ? (tmx < t1 ? tmx : t1) : (tmy < t1 ? tmy : t1);
+      if (hc > 0) {
+        if (oz + dz * t <= hc) {
+          if (face === 2) { const tv = gT[k] * (.82 + .45 * lT); return tv > .9 ? 1 : tv; }
+          return gT[k] * (.1 + .62 * (face === 0 ? (sx > 0 ? lXN : lXP) : (sy > 0 ? lYN : lYP)));
+        }
+        if (oz + dz * tn <= hc) { const tv = gT[k] * (.82 + .45 * lT); return tv > .9 ? 1 : tv; }
+      }
+      if (tn >= t1) return (ex === 2 && dz < 0 && i % 5 === 0 && j % 5 === 0) ? -1 : 0;
+      if (tmx < tmy) { i += sx; t = tmx; tmx += tdx; face = 0; if (i < 0 || i >= gX) return 0; }
+      else { j += sy; t = tmy; tmy += tdy; face = 1; if (j < 0 || j >= gY) return 0; }
+    }
+    return 0;
+  }
+  function buildRelief(s, f, gx, gy, A, k, hm, rise, samples) {
+    if (!s.G || s.G.gx !== gx || s.G.gy !== gy) s.G = { gx, gy, h: new Float32Array(gx * gy), t: new Float32Array(gx * gy) };
+    const G = s.G, qx = .25 / gx, qy = .25 / gy;
+    for (let j = 0, n = 0; j < gy; j++) {
+      const v = (j + .5) / gy;
+      for (let i = 0; i < gx; i++, n++) {
+        const u = (i + .5) / gx;
+        let m = f(u - qx, v - qy), c = f(u + qx, v + qy);
+        if (c > m) m = c;
+        if (samples > 2) { c = f(u + qx, v - qy); if (c > m) m = c; c = f(u - qx, v + qy); if (c > m) m = c; }
+        if (m > 1) m = 1;
+        G.t[n] = m;
+        G.h[n] = m < .05 ? 0 : hm * (.08 + .92 * m * m * m) * rise;
+      }
+    }
+    gH = G.h; gT = G.t; gX = gx; gY = gy;
+    gHX = A * k / 2; gHY = k / 2; gHM = hm; gCW = A * k / gx; gCH = k / gy;
+  }
+
+  /* adaptive quality: coarser voxels if the device falls behind */
+  let cost = 8, coarse = false;
   const t0 = performance.now();
+  let last = t0;
   function frame(now) {
     requestAnimationFrame(frame);
     if (reduce && !dirty) return;
     dirty = false;
+    const work0 = performance.now();
+    const dt = Math.min(.05, Math.max(0, (now - last) / 1000)); last = now;
     const t = reduce ? 8 : (now - t0) / 1000;
     const load = reduce ? 1 : sstep(0, 1, (t - .25) / 2.6);
     const vh = innerHeight;
@@ -426,60 +646,198 @@
     const pal = cur.map(c => (255 << 24) | (Math.round(c[2]) << 16) | (Math.round(c[1]) << 8) | Math.round(c[0]));
     const pmx = mxs / PX, pmy = mys / PX, PR = 34, PR2 = PR * PR;
     const flick = Math.floor(t * 14);
+    const ptrX = mAmt > .01 ? (mxs / innerWidth - .5) * mAmt : 0;
 
-    /* base field: drifting cloud in light, stars in dark */
-    const amp = .2 - .1 * dark, drift = t * .018, sy = scrollY / PX * .35;
+    /* base field: two cloud layers at different depths in light, stars at three depths in dark */
+    const amp = .2 - .1 * dark, drift = t * .018, sc = scrollY / PX;
+    const sy1 = sc * .2, sy2 = sc * .5, px1 = ptrX * 6, px2 = ptrX * 16;
     for (let y = 0, i = 0; y < H; y++) {
+      const y1 = (y + sy1) * .011, y2 = (y + sy2) * .031 + 9;
       for (let x = 0; x < W; x++, i++) {
-        const n = vnoise(x * .011 + drift, (y + sy) * .011) * .65 + vnoise(x * .031 - drift, (y + sy) * .031 + 9) * .35;
-        let b = amp * sstep(.42, .9, n), c = 0;
-        if (dark > .02) {
-          const h = hash(x, y + Math.floor(sy));
-          if (h > .9962) { const tw = .45 + .55 * (.5 + .5 * Math.sin(t * 1.4 + h * 9000)); if (tw * dark > b) { b = tw * dark; c = 1; } }
+        const n = vnoise((x + px1) * .011 + drift, y1) * .65 + vnoise((x + px2) * .031 - drift, y2) * .35;
+        val[i] = amp * sstep(.42, .9, n); col[i] = 0;
+      }
+    }
+    if (dark > .02) {
+      const nStars = Math.min(STARS.length, Math.round(W * H * .0046));
+      for (let k = 0; k < nStars; k++) {
+        const q = STARS[k], l = q[2], p = STAR_P[l];
+        const x = Math.floor((((q[0] * W - ptrX * p * 30) % W) + W) % W);
+        const y = Math.floor((((q[1] * H - sc * p) % H) + H) % H);
+        const b = (.45 + .55 * (.5 + .5 * Math.sin(t * 1.4 + q[3]))) * STAR_B[l] * dark;
+        const i = y * W + x;
+        if (b > val[i]) { val[i] = b; col[i] = 1; }
+        if (l === 2 && b > .7) {
+          const g = b * .42;
+          if (x > 0 && g > val[i - 1]) { val[i - 1] = g; col[i - 1] = 1; }
+          if (x < W - 1 && g > val[i + 1]) { val[i + 1] = g; col[i + 1] = 1; }
+          if (y > 0 && g > val[i - W]) { val[i - W] = g; col[i - W] = 1; }
+          if (y < H - 1 && g > val[i + W]) { val[i + W] = g; col[i + W] = 1; }
         }
-        val[i] = b; col[i] = c;
       }
     }
 
     /* keep the field quiet behind running text */
     for (const el of copies) {
       const r = el.getBoundingClientRect();
-      if (r.bottom < 0 || r.top > vh) continue;
+      if (r.bottom < 0 || r.top > vh || r.width < 1) continue;
       const pad = 10 / PX;
       const xa = Math.max(0, Math.floor(r.left / PX - pad)), xb = Math.min(W, Math.ceil(r.right / PX + pad));
       const ya = Math.max(0, Math.floor(r.top / PX - pad)), yb = Math.min(H, Math.ceil(r.bottom / PX + pad));
       for (let y = ya; y < yb; y++) for (let x = xa, i = y * W + xa; x < xb; x++, i++) val[i] = col[i] === 1 ? 0 : val[i] * .3;
     }
 
-    /* figures */
+    /* figures and previews */
     for (const s of slots) {
       if (s.next) { s.sw -= reduce ? 1 : .07; if (s.sw <= 0) { s.sw = 0; s.fig = s.next; s.next = null; } }
       else if (s.sw < 1) s.sw = Math.min(1, s.sw + (reduce ? 1 : .045));
       const r = s.el.getBoundingClientRect();
-      if (r.bottom < 0 || r.top > vh || r.width < 4 || r.height < 4 || !FIGS[s.fig]) continue;
-      const cy = (r.top + r.bottom) / 2;
-      let res = sstep(0, 1, 1.15 - Math.abs(cy - vh / 2) / (vh * .62));
+      const P = s.pv;
+      if (r.bottom < 0 || r.top > vh || r.width < 4 || r.height < 4 || (!P && !FIGS[s.fig])) { if (P && P.rev > 0) { P.rev = 0; P.L = -1; P.crisp.style.visibility = 'hidden'; } continue; }
+      const cyy = (r.top + r.bottom) / 2, cxx = (r.left + r.right) / 2;
+      let res = sstep(0, 1, 1.15 - Math.abs(cyy - vh / 2) / (vh * .62));
       if (s.hero) res *= load;
       res *= s.sw;
-      const x0 = r.left / PX, y0 = r.top / PX, w = r.width / PX, h = r.height / PX;
-      const f = FIGS[s.fig](t, w / h, 1 / w, 1 / h);
+
+      /* camera pose: turned toward the text, tilted by scroll, nudged by the pointer */
+      const side = cxx > innerWidth * .56 ? 1 : (cxx < innerWidth * .44 ? -1 : 0);
+      const off = clamp((cyy - vh / 2) / vh, -1, 1);
+      let ty = -side * (P ? .42 : .3), tp = P ? .28 + off * .36 : .5 + off * .42;
+      if (!reduce) { ty += .07 * Math.sin(t * .21 + s.k); tp += .035 * Math.sin(t * .29 + s.k * 1.3); }
+      if (mAmt > .01) {
+        const nf = clamp(1.7 - Math.hypot(mxs - cxx, mys - cyy) / Math.max(r.width, r.height), 0, 1);
+        ty += clamp((mxs - cxx) / r.width, -1, 1) * .34 * mAmt * nf;
+        tp += clamp((mys - cyy) / r.height, -1, 1) * .22 * mAmt * nf;
+      }
+      if (P) {
+        P.touch = !canHover && res > .96 && Math.abs(cyy - vh / 2) < vh * .2;
+        P.hover = P.hoverM || P.focus || P.touch;
+        if (P.hover) { ty = 0; tp = 0; }
+      }
+      const pe = reduce ? 1 : (P && P.hover ? .15 : .065);
+      s.yaw += (ty - s.yaw) * pe; s.pitch += (tp - s.pitch) * pe;
+      const cY = Math.cos(s.yaw), sY = Math.sin(s.yaw), cP = Math.cos(s.pitch), sP = Math.sin(s.pitch);
+      const r00 = cY, r01 = sY * sP, r02 = sY * cP, r11 = cP, r12 = -sP, r20 = -sY, r21 = cY * sP, r22 = cY * cP;
+      const ox = r20 * D3, oy = r21 * D3, oz = r22 * D3;
+      lT = Math.max(0, r02 * LIT[0] + r12 * LIT[1] + r22 * LIT[2]);
+      const lx = r00 * LIT[0] + r20 * LIT[2], ly = r01 * LIT[0] + r11 * LIT[1] + r21 * LIT[2];
+      lXP = Math.max(0, lx); lXN = Math.max(0, -lx); lYP = Math.max(0, ly); lYN = Math.max(0, -ly);
+
+      const x0 = r.left / PX, y0 = r.top / PX, w = r.width / PX, h = r.height / PX, A = w / h;
+      const ccx = x0 + w / 2, ccy = y0 + h / 2;
       const xa = Math.max(0, Math.floor(x0)), xb = Math.min(W, Math.ceil(x0 + w));
       const ya = Math.max(0, Math.floor(y0)), yb = Math.min(H, Math.ceil(y0 + h));
+
+      let spw = 0, sph = 0, sT = .028, cfr = null, nfr = null, band = 1.15 / h;
+      if (P) {
+        /* the screen: a thin slab showing a 3:2 window that scrolls down the live page */
+        const kf = .84;
+        if (A >= AS) { sph = kf; spw = kf * AS; } else { spw = kf * A; sph = spw / AS; }
+        const nx = (P.fi + 1) % P.frames.length;
+        cfr = P.frames[P.fi]; nfr = P.frames[nx];
+        if (!reduce && cfr.tex && res > .55) {
+          const range = Math.max(0, cfr.ratio - WINH);
+          const dur = range > .01 ? clamp(range / WINH * 3, 3.2, 9) : 0;
+          if (P.mix > 0 || P.pt > 1.6 + dur + 1.4) {
+            if (nfr.tex) {
+              P.mix += dt / .9;
+              if (P.mix >= .5 && !P.swapped) { P.swapped = true; showFrame(P, nx); }
+              if (P.mix >= 1) { P.fi = nx; P.pt = 0; P.mix = 0; P.swapped = false; cfr = nfr; nfr = P.frames[(nx + 1) % P.frames.length]; }
+            }
+          } else P.pt += dt * (P.hover ? .6 : 1);
+          const e = dur ? clamp((P.pt - 1.6) / dur, 0, 1) : 0;
+          P.sc = P.mix > 0 ? range : range * e * e * e * (e * (e * 6 - 15) + 10);
+          if (P.mix === 0) P.sc = Math.max(0, Math.min(range, P.sc));
+          dirty = true;
+        }
+        /* keep the clickable, crisp layer on the face of the screen as it looks head on */
+        const mag = D3 / (D3 - sT), bw = spw * mag * r.height, bh = sph * mag * r.height;
+        const box = Math.round(r.width / 2 - bw / 2) + ',' + Math.round(r.height / 2 - bh / 2) + ',' + Math.round(bw) + ',' + Math.round(bh);
+        if (box !== P.box) {
+          P.box = box;
+          const b = box.split(',');
+          Object.assign(P.link.style, { left: b[0] + 'px', top: b[1] + 'px', width: b[2] + 'px', height: b[3] + 'px' });
+        }
+        const flat = Math.abs(s.yaw) + Math.abs(s.pitch) < .03;
+        const ready = P.imgs[P.swapped ? (P.fi + 1) % P.frames.length : P.fi].complete;
+        const want = P.hover && flat && ready && P.crispOn ? 1 : 0;
+        P.rev = reduce ? want : clamp(P.rev + (want ? dt / .42 : -dt / .3), 0, 1);
+        const L = Math.round(P.rev * 64);
+        if (L !== P.L) {
+          P.L = L;
+          const st = P.crisp.style;
+          st.visibility = L > 0 ? 'visible' : 'hidden';
+          const m = L >= 64 || L <= 0 ? 'none' : 'url(' + MASKS[L] + ')';
+          st.webkitMaskImage = m; st.maskImage = m;
+          st.webkitMaskSize = st.maskSize = (8 * PX) + 'px ' + (8 * PX) + 'px';
+        }
+        if (P.rev > 0) {
+          const k = P.swapped ? (P.fi + 1) % P.frames.length : P.fi;
+          P.imgs.forEach((im, i) => {
+            const on = i === k;
+            if (im.classList.contains('on') !== on) im.classList.toggle('on', on);
+            if (on) im.style.transform = 'translate3d(0,' + (-(P.swapped ? 0 : P.sc) * bw).toFixed(1) + 'px,0)';
+          });
+          if (!reduce) dirty = true;
+        }
+        if (P.hover && !reduce) dirty = true;
+      } else {
+        const vox = coarse ? 2.3 : 1.7;
+        const gx = Math.max(20, Math.round(w / vox)), gy = Math.max(14, Math.round(h / vox));
+        const f = FIGS[s.fig](t, A, .5 / gx, .5 / gy);
+        buildRelief(s, f, gx, gy, A, .84, (DEPTH[s.fig] || .15) * .84, .2 + .8 * res, coarse ? 2 : 4);
+      }
+
+      const sw = P ? spw / 2 : 0, shh = P ? sph / 2 : 0;
       for (let y = ya; y < yb; y++) {
-        const v = (y - y0) / h;
+        const v = (y - y0) / h, sy = (y + .5 - ccy) / h;
+        const bX = -D3 * r20, bY = sy * r11 - D3 * r21, bZ = sy * r12 - D3 * r22;
         for (let x = xa; x < xb; x++) {
-          const u = (x - x0) / w;
+          const u = (x - x0) / w, sx = (x + .5 - ccx) / h;
+          const dx = sx * r00 + bX, dy = sx * r01 + bY, dz = sx * r02 + bZ;
           let rr = res;
-          const dx = x - pmx, dy = y - pmy, d2 = dx * dx + dy * dy;
-          if (d2 < PR2) { const m = 1 - d2 / PR2; rr *= 1 - m * m * mAmt; }
-          let out = 0;
-          if (rr > .01) out = f(u, v) * rr;
+          if (!P) {
+            const ddx = x - pmx, ddy = y - pmy, d2 = ddx * ddx + ddy * ddy;
+            if (d2 < PR2) { const m = 1 - d2 / PR2; rr *= 1 - m * m * mAmt; }
+          }
+          let out = 0, ci = s.ci;
+          if (rr > .01) {
+            if (P) {
+              /* ray against the screen slab */
+              let t0 = -1e9, t1 = 1e9, ax = 2, ta, tb, q;
+              if (dx > 1e-9 || dx < -1e-9) { ta = (-sw - ox) / dx; tb = (sw - ox) / dx; if (ta > tb) { q = ta; ta = tb; tb = q; } if (ta > t0) { t0 = ta; ax = 0; } if (tb < t1) t1 = tb; }
+              if (dy > 1e-9 || dy < -1e-9) { ta = (-shh - oy) / dy; tb = (shh - oy) / dy; if (ta > tb) { q = ta; ta = tb; tb = q; } if (ta > t0) { t0 = ta; ax = 1; } if (tb < t1) t1 = tb; }
+              if (dz > 1e-9 || dz < -1e-9) { ta = -oz / dz; tb = (sT - oz) / dz; if (ta > tb) { q = ta; ta = tb; tb = q; } if (ta > t0) { t0 = ta; ax = 2; } if (tb < t1) t1 = tb; }
+              if (t0 < t1 && t1 > 0) {
+                if (ax === 2) {
+                  const hx = ox + dx * t0 + sw, hy = oy + dy * t0 + shh;
+                  if (hx < band || hy < band || spw - hx < band || sph - hy < band) out = .92;
+                  else {
+                    const fu = hx / spw, fv = hy / sph;
+                    let ink;
+                    if (P.mix > 0 && hash(x * 3 + 17, y * 5 + 3) < P.mix) ink = inkAt(nfr, fu, fv, 0);
+                    else ink = inkAt(cfr, fu, fv, P.sc);
+                    out = .05 + .95 * ink;
+                  }
+                } else {
+                  const lam = ax === 0 ? (dx > 0 ? lXN : lXP) : (dy > 0 ? lYN : lYP);
+                  out = .85 * (.14 + .7 * lam);
+                }
+                out *= rr;
+              }
+            } else {
+              const o = castRelief(ox, oy, oz, dx, dy, dz);
+              if (o < 0) { out = .62 * rr * res; ci = 0; }
+              else out = o * rr;
+            }
+          }
           if (rr < .99) {
             const e = Math.min(u, 1 - u, v, 1 - v);
-            out += (1 - rr) * hash(x + flick * 131, y - flick * 71) * .5 * sstep(0, .14, e);
+            const nz = (1 - rr) * hash(x + flick * 131, y - flick * 71) * .5 * sstep(0, .14, e);
+            if (nz > out) { out = nz; ci = s.ci; }
           }
           const i = y * W + x;
-          if (out > val[i]) { val[i] = out; col[i] = s.ci; }
+          if (out > val[i]) { val[i] = out; col[i] = ci; }
         }
       }
     }
@@ -516,6 +874,11 @@
       if (el && el.getBoundingClientRect().top < vh * .5) active = a;
     }
     for (const a of navLinks) a.setAttribute('aria-current', a === active ? 'true' : 'false');
+
+    /* fall back to coarser voxels on slow devices, and come back when there is room */
+    cost += ((performance.now() - work0) - cost) * .05;
+    if (!coarse && cost > 20) coarse = true;
+    else if (coarse && cost < 7) coarse = false;
   }
 
   /* ---------- stat cells ---------- */

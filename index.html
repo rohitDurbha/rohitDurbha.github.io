@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<meta name="description" content="Rohit Durbha is a data scientist. Research, builds and experience.">
+<meta name="description" content="Rohit Durbha is a data scientist. Live analytics dashboards, research, builds and experience.">
 <title>Rohit Durbha Portfolio</title>
 <style>
 @font-face{font-family:"Geist Serif";src:url("fonts/GeistSerifVF.woff2") format("woff2");font-display:swap}
@@ -53,6 +53,7 @@ header,main,footer{position:relative;z-index:1}
 .glyph{display:inline-block;width:.62em;height:.62em;background:currentColor;flex:none;
   clip-path:polygon(0 0,100% 0,100% 100%,0 100%);transition:clip-path .6s var(--ease),transform .6s var(--ease)}
 .glyph.tri{clip-path:polygon(50% 0,50% 0,100% 100%,0 100%)}
+.glyph.dia{clip-path:polygon(50% 0,100% 50%,50% 100%,0 50%)}
 
 header{position:fixed;top:0;left:0;right:0;z-index:5;display:flex;align-items:center;gap:1.5rem;
   padding:.9rem clamp(1rem,4vw,3rem);font-size:.95rem;
@@ -68,7 +69,8 @@ header nav a:hover,header nav a[aria-current="true"]{color:var(--ink)}
   transition:border-color .3s,background-color .3s}
 #theme:hover{border-color:var(--ink)}
 #theme .glyph{width:.7em;height:.7em}
-@media (max-width:760px){header nav,.readout{display:none}}
+@media (max-width:1180px){.readout{display:none}}
+@media (max-width:860px){header nav{display:none}}
 
 main{padding:0 clamp(1rem,4vw,3rem)}
 .entry{display:grid;grid-template-columns:minmax(0,33rem) minmax(0,1fr);gap:clamp(1.5rem,5vw,5rem);
@@ -103,6 +105,22 @@ main{padding:0 clamp(1rem,4vw,3rem)}
 .cells i{aspect-ratio:1;background:var(--line)}
 .cells i.on{background:var(--accent,var(--ink))}
 .stack{font-size:.95rem;color:var(--muted)}
+.links{display:flex;flex-wrap:wrap;gap:.35rem 1.5rem}
+
+/* live previews: the 3D screen is drawn in the field, and this layer holds the link and the crisp screenshot */
+.pvslot{position:relative}
+.pv{position:absolute;display:block;left:0;top:0;width:0;height:0;cursor:pointer}
+.pv:focus-visible{outline:2px solid var(--ink);outline-offset:6px}
+.pv-crisp{position:absolute;inset:0;overflow:hidden;visibility:hidden;background:var(--bg);-webkit-mask-repeat:repeat;mask-repeat:repeat}
+.pv-crisp img{position:absolute;left:0;top:0;width:100%;height:auto;display:none;will-change:transform}
+.pv-crisp img.on{display:block}
+.pv-cap{position:absolute;left:0;right:0;bottom:.15rem;display:flex;align-items:center;justify-content:center;gap:.8rem;
+  font-family:var(--pixel);font-variation-settings:"ELSH" 1;font-size:.8rem;line-height:1.2;color:var(--muted);white-space:nowrap}
+.pv-dots{display:flex;gap:3px;flex:none}
+.pv-dots i{width:.5rem;height:.5rem;background:var(--line);transition:background-color .4s}
+.pv-dots i.on{background:var(--accent)}
+.pv-url{overflow:hidden;text-overflow:ellipsis;min-width:0}
+.pv-tab{color:var(--ink);flex:none}
 
 .more{padding:5rem 0 3rem;max-width:62rem}
 .more h2{font-size:clamp(2rem,4.4vw,3.3rem);margin-bottom:1.6rem}
