@@ -712,13 +712,23 @@
         for (let x = 0; x < W; x++) { const y = Math.floor(ROWY[x]); if (y < YBUF[x]) YBUF[x] = y < 0 ? 0 : y; }
       }
       if (dark < .98) {
-        /* distant clouds drift in the daytime sky above the hills */
-        const ca = .16 * (1 - dark), drift = t * .012, cs = sc * .05;
-        for (let x = 0; x < W; x++) {
-          const top = Math.min(YBUF[x], H);
-          for (let y = 0, i = x; y < top; y++, i += W) {
-            const n = vnoise(x * .014 + drift + ptrX * .2, (y + cs) * .03) * .7 + vnoise(x * .04 - drift, y * .08 + 9) * .3;
-            const v = ca * sstep(.5, .85, n) * (1 - sstep(0, 1, (y - hz * .2) / (top - hz * .2 + 1)) * .5);
+        /* a ceiling of clouds above the camera, seen in perspective: they come in from the horizon,
+           grow as they near and pass overhead as the page scrolls, the daytime twin of the starfield */
+        const ca = .27 * (1 - dark), HC = 34, cy0 = t * 2 + sc * .7, cx0 = camX * .8 - t * .9;
+        for (let y = 0; y < hz - 1; y++) {
+          const z = HC * F / (hz - y);
+          if (z > 520) break;
+          const fogc = 1 - sstep(170, 520, z), wy = cy0 + z, sxk = z / F;
+          for (let x = 0, i = y * W; x < W; x++, i++) {
+            if (y >= YBUF[x]) continue;
+            const wx = cx0 + (x - W / 2) * sxk;
+            const n1 = vnoise(wx * .03, wy * .03);
+            const n = n1 * .68 + vnoise(wx * .085 + 5, wy * .085) * .32;
+            const d = sstep(.5, .8, n);
+            if (d <= 0) continue;
+            /* the side of each cloud that faces the viewer sits in shade, which reads as more dots */
+            const shade = clamp((vnoise(wx * .03, (wy + 3) * .03) - n1) * 7, 0, .75);
+            const v = ca * fogc * (.35 + .65 * d) * (.55 + shade);
             if (v > val[i]) val[i] = v;
           }
         }
