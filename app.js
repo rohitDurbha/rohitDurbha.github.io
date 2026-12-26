@@ -438,7 +438,7 @@
   const DEPTH = { signal: .24, trails: .05, scatter: .16, route: .16, segments: .12, regression: .16, logistic: .16 };
 
   /* ---------- theme colors ---------- */
-  const NAMES = ['dot', 'star', 'lilac', 'mint', 'peach', 'sky', 'butter', 'rose'];
+  const NAMES = ['dot', 'star', 'lilac', 'mint', 'peach', 'sky', 'butter', 'rose', 'star'];
   const cur = NAMES.map(() => [0, 0, 0]), tgt = NAMES.map(() => [0, 0, 0]);
   let dark = 0, darkT = 0, colorsReady = false;
   /* the sky turns half a circle, always the same way, every time the theme changes */
@@ -631,7 +631,7 @@
         }
         if (oz + dz * tn <= hc) { const tv = gT[k] * (.82 + .45 * lT); return tv > .9 ? 1 : tv; }
       }
-      if (tn >= t1) return (ex === 2 && dz < 0 && i % 5 === 0 && j % 5 === 0) ? -1 : 0;
+      if (tn >= t1) return 0;
       if (tmx < tmy) { i += sx; t = tmx; tmx += tdx; face = 0; if (i < 0 || i >= gX) return 0; }
       else { j += sy; t = tmy; tmy += tdy; face = 1; if (j < 0 || j >= gY) return 0; }
     }
@@ -729,19 +729,27 @@
       const s0 = clamp((P0y - aCy) / aRy, -.99, .99), c0 = Math.sqrt(1 - s0 * s0);
       const shz = clamp((hz - aCy) / aRy, -.99, .99), chz = Math.sqrt(1 - shz * shz);
       const aRx = (XH - P0x) / Math.max(.05, chz - c0), aCx = P0x - aRx * c0, th0 = Math.atan2(s0, c0);
-      const RS = Math.max(7, Math.max(W, H) * .03);
-      sunX = aCx + aRx * Math.cos(th0 + rot); sunY = aCy + aRy * Math.sin(th0 + rot);
-      moonX = aCx + aRx * Math.cos(th0 + Math.PI + rot); moonY = aCy + aRy * Math.sin(th0 + Math.PI + rot);
-      sunR = RS; moonR = RS * .86;
+      /* reading down the page turns the sky a little, so the sun or moon sinks gently toward the hills */
+      const prog = clamp(scrollY / Math.max(1, document.documentElement.scrollHeight - innerHeight), 0, 1);
+      const sp = .3 * prog, par = ptrX * 4;
+      const RS = clamp(Math.min(W, H) * .055, 6, 12);
+      sunX = aCx + aRx * Math.cos(th0 + rot + sp) + par; sunY = aCy + aRy * Math.sin(th0 + rot + sp);
+      moonX = aCx + aRx * Math.cos(th0 + Math.PI + rot + sp) + par; moonY = aCy + aRy * Math.sin(th0 + Math.PI + rot + sp);
+      sunR = RS; moonR = RS * .9;
       {
-        const B = Math.ceil(RS * 2.9), xa = Math.max(0, Math.floor(sunX - B)), xb = Math.min(W, Math.ceil(sunX + B));
+        const B = Math.ceil(RS * 1.9), xa = Math.max(0, Math.floor(sunX - B)), xb = Math.min(W, Math.ceil(sunX + B));
         const ya = Math.max(0, Math.floor(sunY - B)), yb = Math.min(H, Math.ceil(sunY + B));
+        const glow = .9 + .1 * Math.sin(t * .7);
         for (let y = ya; y < yb; y++) for (let x = xa, i = y * W + xa; x < xb; x++, i++) {
           if (y >= YBUF[x]) continue;
-          const dx = x + .5 - sunX, dy = y + .5 - sunY, d = Math.sqrt(dx * dx + dy * dy) / RS;
-          if (d < 1) { val[i] = .97 - .2 * d * d; col[i] = 6; }
-          else if (d < 2.9) {
-            const f = 1 - (d - 1) / 1.9, v = .46 * f * f * (.72 + .28 * Math.cos(12 * Math.atan2(dy, dx) + t * .25));
+          const ux = (x + .5 - sunX) / RS, uy = (y + .5 - sunY) / RS, d = Math.sqrt(ux * ux + uy * uy);
+          if (d < 1) {
+            /* brighter at the centre and softer at the rim, with slow drifting granules */
+            const mu = Math.sqrt(1 - d * d);
+            val[i] = .5 + .44 * Math.pow(mu, .6) + .07 * (vnoise(ux * 4 + t * .12 + 3, uy * 4 - t * .09) - .5);
+            col[i] = 6;
+          } else if (d < 1.9) {
+            const f = 1 - (d - 1) / .9, v = .32 * f * f * glow;
             if (v > val[i]) { val[i] = v; col[i] = 6; }
           }
         }
@@ -764,8 +772,8 @@
             /* the side of each cloud that faces the viewer sits in shade, which reads as more dots */
             const shade = clamp((vnoise(wx * .03, (wy + 3) * .03) - n1) * 7, 0, .75);
             const v = ca * fogc * (.35 + .65 * d) * (.55 + shade);
-            /* clouds drift in front of the sun */
-            if (col[i] === 6 && d > .3) { val[i] = Math.max(v * 1.6, .36); col[i] = 0; }
+            /* a cloud passing in front of the sun dims it */
+            if (col[i] === 6) { val[i] *= 1 - .6 * d; if (v > val[i]) { val[i] = v; col[i] = 0; } }
             else if (v > val[i]) val[i] = v;
           }
         }
@@ -809,24 +817,20 @@
       }
     }
     {
-      /* the moon, waxing gibbous with darker seas and a soft glow */
-      const RM = moonR, B = Math.ceil(RM * 2.6), xa = Math.max(0, Math.floor(moonX - B)), xb = Math.min(W, Math.ceil(moonX + B));
+      /* the moon is a sphere lit from the upper left, so its edge fades smoothly into shadow, and its seas turn slowly */
+      const RM = moonR, B = Math.ceil(RM * 1.45), xa = Math.max(0, Math.floor(moonX - B)), xb = Math.min(W, Math.ceil(moonX + B));
       const ya = Math.max(0, Math.floor(moonY - B)), yb = Math.min(H, Math.ceil(moonY + B));
+      const ML = Math.hypot(-.62, -.28, .5), MLX = -.62 / ML, MLY = -.28 / ML, MLZ = .5 / ML;
       for (let y = ya; y < yb; y++) for (let x = xa, i = y * W + xa; x < xb; x++, i++) {
         if (y >= YBUF[x]) continue;
         const ux = (x + .5 - moonX) / RM, uy = (y + .5 - moonY) / RM, d = Math.sqrt(ux * ux + uy * uy);
         if (d < 1) {
-          const sx = ux + .95, sy = uy + .25;
-          let v;
-          if (sx * sx + sy * sy < 1) v = .12;
-          else {
-            v = .95 - .12 * d * d;
-            if (vnoise(ux * 3.2 + 11, uy * 3.2 + 4) > .6) v *= .55;
-          }
-          val[i] = v; col[i] = 1;
-        } else if (d < 2.6) {
-          const f = 1 - (d - 1) / 1.6, v = .3 * f * f;
-          if (v > val[i]) { val[i] = v; col[i] = 1; }
+          const mu = Math.sqrt(1 - d * d), lam = Math.max(0, ux * MLX + uy * MLY + mu * MLZ);
+          const al = 1 - .32 * sstep(.52, .7, vnoise((Math.atan2(ux, mu) + t * .025) * 1.9 + 7, uy * 2.4 + 2));
+          val[i] = .07 + .88 * Math.pow(lam, .8) * al; col[i] = 8;
+        } else if (d < 1.45) {
+          const f = 1 - (d - 1) / .45, v = .2 * f * f;
+          if (v > val[i]) { val[i] = v; col[i] = 8; }
         }
       }
     }
@@ -938,25 +942,27 @@
         if (P.hover && !reduce) dirty = true;
       } else {
         const vox = coarse ? 2.3 : 1.7;
-        const gx = Math.max(20, Math.round(w / vox)), gy = Math.max(14, Math.round(h / vox));
-        const f = FIGS[s.fig](t, A, .5 / gx, .5 / gy);
-        buildRelief(s, f, gx, gy, A, .84, (DEPTH[s.fig] || .15) * .84, .2 + .8 * res, coarse ? 2 : 4);
+        const Ae = Math.min(A, 1.75);
+        const gx = Math.max(20, Math.round(h * Ae / vox)), gy = Math.max(14, Math.round(h / vox));
+        const f = FIGS[s.fig](t, Ae, .5 / gx, .5 / gy);
+        buildRelief(s, f, gx, gy, Ae, .84, (DEPTH[s.fig] || .15) * .84, .2 + .8 * res, coarse ? 2 : 4);
       }
 
+      if (P && P.rev >= .999) continue;
       const sw = P ? spw / 2 : 0, shh = P ? sph / 2 : 0;
       for (let y = ya; y < yb; y++) {
-        const v = (y - y0) / h, sy = (y + .5 - ccy) / h;
+        const sy = (y + .5 - ccy) / h;
         const bX = -D3 * r20, bY = sy * r11 - D3 * r21, bZ = sy * r12 - D3 * r22;
         for (let x = xa; x < xb; x++) {
-          const u = (x - x0) / w, sx = (x + .5 - ccx) / h;
+          const sx = (x + .5 - ccx) / h;
           const dx = sx * r00 + bX, dy = sx * r01 + bY, dz = sx * r02 + bZ;
           let rr = res;
           if (!P) {
             const ddx = x - pmx, ddy = y - pmy, d2 = ddx * ddx + ddy * ddy;
             if (d2 < PR2) { const m = 1 - d2 / PR2; rr *= 1 - m * m * mAmt; }
           }
-          let out = 0, ci = s.ci;
-          if (rr > .01) {
+          let out = 0, ci = s.ci, hit = false;
+          if (res > .01) {
             if (P) {
               /* ray against the screen slab */
               let t0 = -1e9, t1 = 1e9, ax = 2, ta, tb, q;
@@ -964,6 +970,7 @@
               if (dy > 1e-9 || dy < -1e-9) { ta = (-shh - oy) / dy; tb = (shh - oy) / dy; if (ta > tb) { q = ta; ta = tb; tb = q; } if (ta > t0) { t0 = ta; ax = 1; } if (tb < t1) t1 = tb; }
               if (dz > 1e-9 || dz < -1e-9) { ta = -oz / dz; tb = (sT - oz) / dz; if (ta > tb) { q = ta; ta = tb; tb = q; } if (ta > t0) { t0 = ta; ax = 2; } if (tb < t1) t1 = tb; }
               if (t0 < t1 && t1 > 0) {
+                hit = true;
                 if (ax === 2) {
                   const hx = ox + dx * t0 + sw, hy = oy + dy * t0 + shh;
                   if (hx < band || hy < band || spw - hx < band || sph - hy < band) out = .92;
@@ -982,17 +989,16 @@
               }
             } else {
               const o = castRelief(ox, oy, oz, dx, dy, dz);
-              if (o < 0) { out = .62 * rr * res; ci = 0; }
-              else out = o * rr;
+              if (o > 0) { hit = true; out = o * rr; }
             }
           }
+          if (!hit) continue;
           if (rr < .99) {
-            const e = Math.min(u, 1 - u, v, 1 - v);
-            const nz = (1 - rr) * hash(x + flick * 131, y - flick * 71) * .5 * sstep(0, .14, e);
-            if (nz > out) { out = nz; ci = s.ci; }
+            const nz = (1 - rr) * hash(x + flick * 131, y - flick * 71) * .3;
+            if (nz > out) out = nz;
           }
           const i = y * W + x;
-          if (out > val[i]) { val[i] = out; col[i] = ci; }
+          val[i] = out; col[i] = ci;
         }
       }
     }
