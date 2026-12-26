@@ -57,7 +57,7 @@
 
     if (S.more && S.more.items.length) {
       h.push('<section class="more" id="more"><h2 data-morph>' + esc(S.more.title) + '</h2><ul class="rows">' +
-        S.more.items.map(m => '<li><a href="' + esc(m.url) + '" ' + ext + '><span class="glyph"></span><span class="name">' + esc(m.name) + '</span><span class="what">' + esc(m.what) + '</span></a></li>').join('') +
+        S.more.items.map(m => '<li><a href="' + esc(m.url) + '" ' + ext + '><span class="name">' + esc(m.name) + '</span><span class="what">' + esc(m.what) + '</span><span class="kind">' + (/github\.com/.test(m.url) ? 'Code' : 'Live site') + '</span></a></li>').join('') +
         '</ul></section>');
     }
 
@@ -72,13 +72,13 @@
         '<button type="button" aria-expanded="' + (i === 0) + '" aria-controls="thread-' + i + '"><span class="val">' + (t.value ? esc(t.value) : '') + '</span><span class="ttl">' + esc(t.title) + '</span><span class="glyph"></span></button>' +
         '<div class="panel" id="thread-' + i + '"><div><div class="inner">' + slot(t.figure, w.accent, 'mslot') +
         '<p>' + esc(t.body) + '</p>' + (t.label ? '<p class="lab">' + esc(t.label) + '</p>' : '') +
-        (t.caption ? '<p class="cap"><span class="glyph tri"></span><span>' + esc(t.caption) + '</span></p>' : '') +
+        (t.caption ? '<p class="cap">' + esc(t.caption) + '</p>' : '') +
         '</div></div></div></li>').join('') +
       '</ul>' + slot(w.threads[0].figure, w.accent, 'wslot') + '</div>' +
       '<div class="work-foot"><div><h3>Toolkit</h3><dl class="kit">' +
       w.toolkit.map(k => '<div><dt>' + esc(k.group) + '</dt><dd>' + esc(k.items) + '</dd></div>').join('') + '</dl></div>' +
       '<div><h3>Education</h3><div class="school">' +
-      w.education.map(e => '<p><span class="glyph tri" style="margin-right:.6rem"></span>' + esc(e) + '</p>').join('') + '</div></div></div></section>');
+      w.education.map(e => '<p>' + esc(e) + '</p>').join('') + '</div></div></div></section>');
 
     const o = S.offHours;
     h.push('<section class="entry flip" id="' + esc(o.id) + '" style="--accent:var(--' + esc(o.accent) + ')"><div class="copy"><h2 data-morph>' + esc(o.title) + '</h2>' +
@@ -569,6 +569,7 @@
     P.crisp = s.el.querySelector('.pv-crisp');
     P.imgs = [...P.crisp.querySelectorAll('img')];
     P.tab = s.el.querySelector('.pv-tab');
+    P.cap = s.el.querySelector('.pv-cap');
     P.dots = [...s.el.querySelectorAll('.pv-dots i')];
     P.box = '';
     s.el.addEventListener('pointerenter', e => { if (e.pointerType === 'mouse') { P.hoverM = true; loadPreview(P, true); dirty = true; } });
@@ -916,6 +917,7 @@
           P.box = box;
           const b = box.split(',');
           Object.assign(P.link.style, { left: b[0] + 'px', top: b[1] + 'px', width: b[2] + 'px', height: b[3] + 'px' });
+          Object.assign(P.cap.style, { left: b[0] + 'px', top: Math.max(+b[1] + +b[3] + 12, Math.round(r.height) - 22) + 'px', width: b[2] + 'px' });
         }
         const flat = Math.abs(s.yaw) + Math.abs(s.pitch) < .03;
         const ready = P.imgs[P.swapped ? (P.fi + 1) % P.frames.length : P.fi].complete;
@@ -993,7 +995,7 @@
             }
           }
           if (!hit) continue;
-          if (rr < .99) {
+          if (rr < .99 && !P) {
             const nz = (1 - rr) * hash(x + flick * 131, y - flick * 71) * .3;
             if (nz > out) out = nz;
           }
