@@ -441,6 +441,8 @@
   const NAMES = ['dot', 'star', 'lilac', 'mint', 'peach', 'sky', 'butter', 'rose'];
   const cur = NAMES.map(() => [0, 0, 0]), tgt = NAMES.map(() => [0, 0, 0]);
   let dark = 0, darkT = 0, colorsReady = false;
+  /* the sky turns half a circle, always the same way, every time the theme changes */
+  let rot = null, rotFrom = 0, rotTo = 0, rotT0 = 0, lastD = -1;
   function isDark() {
     const a = root.getAttribute('data-theme');
     return a ? a === 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
@@ -454,6 +456,9 @@
     });
     darkT = isDark() ? 1 : 0;
     if (!colorsReady) dark = darkT;
+    if (rot === null) { rot = rotFrom = rotTo = darkT ? Math.PI : 0; }
+    else if (darkT !== lastD) { rotFrom = rot; rotTo += Math.PI; rotT0 = performance.now(); }
+    lastD = darkT;
     colorsReady = true;
     const lab = document.getElementById('theme-label'), g = document.querySelector('#theme .glyph');
     lab.textContent = darkT ? 'Light' : 'Dark';
@@ -652,7 +657,7 @@
   }
 
   /* adaptive quality: coarser voxels if the device falls behind */
-  let cost = 8, coarse = false, lastSc = scrollY / 4;
+  let cost = 8, coarse = false, lastSc = scrollY / 4, sunX = 0, sunY = 0, moonX = 0, moonY = 0, sunR = 0, moonR = 0;
   const t0 = performance.now();
   let last = t0;
   function frame(now) {
@@ -711,6 +716,36 @@
         /* nearer ridges hide the parts of farther ones that sit behind them */
         for (let x = 0; x < W; x++) { const y = Math.floor(ROWY[x]); if (y < YBUF[x]) YBUF[x] = y < 0 ? 0 : y; }
       }
+      /* the sun and the moon ride one arc across the sky: the sun sets behind the hills on the right
+         while the moon climbs from the left, and the other way round when the theme flips back */
+      if (!reduce && rot !== rotTo) {
+        const e = clamp((now - rotT0) / 2600, 0, 1), ee = e < .5 ? 4 * e * e * e : 1 - Math.pow(-2 * e + 2, 3) / 2;
+        rot = e >= 1 ? rotTo : rotFrom + (rotTo - rotFrom) * ee;
+        dirty = true;
+      } else if (reduce) rot = rotTo;
+      /* the resting spot sits high on the right, clear of the hero figure, and the setting point is near the right edge */
+      const P0x = W * .8, P0y = H * .15, XH = W * .94;
+      const aCy = hz + H * .32, aRy = aCy - H * .1;
+      const s0 = clamp((P0y - aCy) / aRy, -.99, .99), c0 = Math.sqrt(1 - s0 * s0);
+      const shz = clamp((hz - aCy) / aRy, -.99, .99), chz = Math.sqrt(1 - shz * shz);
+      const aRx = (XH - P0x) / Math.max(.05, chz - c0), aCx = P0x - aRx * c0, th0 = Math.atan2(s0, c0);
+      const RS = Math.max(7, Math.max(W, H) * .03);
+      sunX = aCx + aRx * Math.cos(th0 + rot); sunY = aCy + aRy * Math.sin(th0 + rot);
+      moonX = aCx + aRx * Math.cos(th0 + Math.PI + rot); moonY = aCy + aRy * Math.sin(th0 + Math.PI + rot);
+      sunR = RS; moonR = RS * .86;
+      {
+        const B = Math.ceil(RS * 2.9), xa = Math.max(0, Math.floor(sunX - B)), xb = Math.min(W, Math.ceil(sunX + B));
+        const ya = Math.max(0, Math.floor(sunY - B)), yb = Math.min(H, Math.ceil(sunY + B));
+        for (let y = ya; y < yb; y++) for (let x = xa, i = y * W + xa; x < xb; x++, i++) {
+          if (y >= YBUF[x]) continue;
+          const dx = x + .5 - sunX, dy = y + .5 - sunY, d = Math.sqrt(dx * dx + dy * dy) / RS;
+          if (d < 1) { val[i] = .97 - .2 * d * d; col[i] = 6; }
+          else if (d < 2.9) {
+            const f = 1 - (d - 1) / 1.9, v = .46 * f * f * (.72 + .28 * Math.cos(12 * Math.atan2(dy, dx) + t * .25));
+            if (v > val[i]) { val[i] = v; col[i] = 6; }
+          }
+        }
+      }
       if (dark < .98) {
         /* a ceiling of clouds above the camera, seen in perspective: they come in from the horizon,
            grow as they near and pass overhead as the page scrolls, the daytime twin of the starfield */
@@ -729,7 +764,9 @@
             /* the side of each cloud that faces the viewer sits in shade, which reads as more dots */
             const shade = clamp((vnoise(wx * .03, (wy + 3) * .03) - n1) * 7, 0, .75);
             const v = ca * fogc * (.35 + .65 * d) * (.55 + shade);
-            if (v > val[i]) val[i] = v;
+            /* clouds drift in front of the sun */
+            if (col[i] === 6 && d > .3) { val[i] = Math.max(v * 1.6, .36); col[i] = 0; }
+            else if (v > val[i]) val[i] = v;
           }
         }
       }
@@ -768,6 +805,28 @@
           if (x < W - 1 && g > val[i + 1]) { val[i + 1] = g; col[i + 1] = 1; }
           if (y > 0 && g > val[i - W]) { val[i - W] = g; col[i - W] = 1; }
           if (y < H - 1 && g > val[i + W]) { val[i + W] = g; col[i + W] = 1; }
+        }
+      }
+    }
+    {
+      /* the moon, waxing gibbous with darker seas and a soft glow */
+      const RM = moonR, B = Math.ceil(RM * 2.6), xa = Math.max(0, Math.floor(moonX - B)), xb = Math.min(W, Math.ceil(moonX + B));
+      const ya = Math.max(0, Math.floor(moonY - B)), yb = Math.min(H, Math.ceil(moonY + B));
+      for (let y = ya; y < yb; y++) for (let x = xa, i = y * W + xa; x < xb; x++, i++) {
+        if (y >= YBUF[x]) continue;
+        const ux = (x + .5 - moonX) / RM, uy = (y + .5 - moonY) / RM, d = Math.sqrt(ux * ux + uy * uy);
+        if (d < 1) {
+          const sx = ux + .95, sy = uy + .25;
+          let v;
+          if (sx * sx + sy * sy < 1) v = .12;
+          else {
+            v = .95 - .12 * d * d;
+            if (vnoise(ux * 3.2 + 11, uy * 3.2 + 4) > .6) v *= .55;
+          }
+          val[i] = v; col[i] = 1;
+        } else if (d < 2.6) {
+          const f = 1 - (d - 1) / 1.6, v = .3 * f * f;
+          if (v > val[i]) { val[i] = v; col[i] = 1; }
         }
       }
     }
