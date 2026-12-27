@@ -33,6 +33,10 @@ Entries with a `preview` show their live site on a small 3D screen that scrolls 
 
 The `ink` field points to a small grayscale copy that loads faster. It is optional, so remove it for a new screenshot and the site will work out the same thing from the screenshot itself.
 
+## The link preview
+
+When the site is shared on X, LinkedIn or a chat app, it shows `og-image.png` as a large preview card. To change the picture, upload a new 1200 by 630 pixel image with the same name. The title and description of the card are in the meta tags near the top of `index.html`.
+
 ## Replacing the resume
 
 1. Rename the new resume on your computer to `resume.pdf`.
